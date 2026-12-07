@@ -156,13 +156,6 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
 
   const createNetworkRoom = (roomMode: Mode, gameId: GameId, diff = difficulty) => {
     setRoomError(null);
-    if (!socketClient.hasExplicitServerConfig()) {
-      setRoomError(
-        'No multiplayer server is configured for this Vercel site yet. Deploy the Socket.IO server (e.g. on Render using render.yaml) and set VITE_SERVER_URL in Vercel—or paste the server URL in Settings.'
-      );
-      return;
-    }
-
     setCreatingRoom(true);
     const socket = socketClient.connect();
     let settled = false;
@@ -171,7 +164,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
       settled = true;
       setCreatingRoom(false);
       setRoomError(
-        'Cannot reach multiplayer server. Verify your Socket.IO server is running and VITE_SERVER_URL (or Settings → Server URL) is correct.'
+        'Could not create multiplayer room. Please check your internet connection and retry, or set a custom Server URL in Settings.'
       );
     }, 25000);
 

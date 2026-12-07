@@ -1,7 +1,8 @@
-import { io, type Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { CLOCK_PING_INTERVAL_MS } from '../../shared/constants.js';
 import { SOCKET_EVENTS } from '../../shared/events.js';
 import type { ClockPingPayload } from '../../shared/types.js';
+import { PeerTransportSocket, type TransportSocket } from './peerTransport.js';
 
 export interface ClockSyncState {
   pingMs: number;
@@ -11,10 +12,15 @@ export interface ClockSyncState {
 const SERVER_OVERRIDE_KEY = 'lumen_server_url_override';
 
 class SocketClientManager {
-  private socket: Socket | null = null;
+  private socket: TransportSocket | null = null;
+  private mode: 'socket.io' | 'webrtc' = 'socket.io';
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private syncState: ClockSyncState = { pingMs: 0, clockOffsetMs: 0 };
   private syncListeners = new Set<(state: ClockSyncState) => void>();
+
+  public getTransportMode(): 'socket.io' | 'webrtc' {
+    return this.mode;
+  }
 
   public getServerUrl(): string | undefined {
     if (typeof window !== 'undefined') {
@@ -60,21 +66,27 @@ class SocketClientManager {
     return host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.');
   }
 
-  public connect(): Socket {
+  public connect(): TransportSocket {
     if (this.socket) {
-      if (!this.socket.connected) {
+      if (!this.socket.connected && this.mode === 'socket.io') {
         this.socket.connect();
       }
       return this.socket;
     }
 
-    const serverUrl = this.getServerUrl();
-    this.socket = io(serverUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionDelay: 500,
-      reconnectionDelayMax: 3000,
-    });
+    if (this.hasExplicitServerConfig()) {
+      this.mode = 'socket.io';
+      const serverUrl = this.getServerUrl();
+      this.socket = io(serverUrl, {
+        transports: ['websocket', 'polling'],
+        reconnection: true,
+        reconnectionDelay: 500,
+        reconnectionDelayMax: 3000,
+      });
+    } else {
+      this.mode = 'webrtc';
+      this.socket = new PeerTransportSocket();
+    }
 
     this.socket.on('connect', () => {
       this.measurePing();
@@ -93,7 +105,7 @@ class SocketClientManager {
     return this.socket;
   }
 
-  public getSocket(): Socket | null {
+  public getSocket(): TransportSocket | null {
     return this.socket;
   }
 

@@ -15,16 +15,10 @@ npm run dev
 ## Deploying to Vercel
 
 1. **Import the GitHub repo into Vercel** — [vercel.json](vercel.json) is preconfigured (`npm run build:client`, output `dist`, and SPA rewrites so `/j/CODE` QR join URLs resolve without 404s).
-   - **Solo against a bot (Keyboard & touch)** works out of the box on Vercel with no backend.
-2. **Multiplayer & Phone Controllers (`Couch Play`, `Online with friends`, `Solo + Phone`)**:
-   - Vercel Serverless Functions are stateless and do not support persistent WebSocket/Socket.IO rooms.
-   - Deploy the Node.js + Socket.IO server (`server/index.ts`) to a WebSocket host such as **Render** (using the included [render.yaml](render.yaml)), **Railway**, or **Fly.io**.
-   - In your **Vercel Project → Settings → Environment Variables**, set:
-     ```
-     VITE_SERVER_URL=https://your-socket-server.onrender.com
-     ```
-   - Optionally set `CORS_ORIGIN=https://your-app.vercel.app` on the Socket.IO server.
-   - Trigger a redeploy in Vercel so Vite embeds `VITE_SERVER_URL`.
+   - **All 3 games & all 3 modes** (`Solo against a bot`, `Couch Play on your TV`, and `Online with friends`) work **out of the box on Vercel**! When no dedicated Socket.IO server URL is set, the client automatically uses peer-to-peer WebRTC DataChannels (`PeerTransportSocket` via `peerjs`).
+2. **Optional dedicated Socket.IO Server (for strict corporate/cellular NATs)**:
+   - Deploy the Node.js + Socket.IO server (`server/index.ts`) to a WebSocket host such as **Render** (using [render.yaml](render.yaml)), **Railway**, or **Fly.io**.
+   - Set `VITE_SERVER_URL=https://your-socket-server.onrender.com` in **Vercel → Project Settings → Environment Variables** (or paste it into **Settings → Multiplayer Server URL** in the app).
 
 ## Scripts
 
