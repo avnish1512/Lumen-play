@@ -8,6 +8,8 @@ export interface ClockSyncState {
   clockOffsetMs: number; // host/server - local
 }
 
+const SERVER_OVERRIDE_KEY = 'lumen_server_url_override';
+
 class SocketClientManager {
   private socket: Socket | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -15,8 +17,47 @@ class SocketClientManager {
   private syncListeners = new Set<(state: ClockSyncState) => void>();
 
   public getServerUrl(): string | undefined {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get('server')?.trim();
+      if (fromQuery) {
+        return fromQuery.replace(/\/+$/, '');
+      }
+      try {
+        const override = localStorage.getItem(SERVER_OVERRIDE_KEY)?.trim();
+        if (override) {
+          return override.replace(/\/+$/, '');
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
     const raw = import.meta.env.VITE_SERVER_URL?.trim();
     return raw ? raw.replace(/\/+$/, '') : undefined;
+  }
+
+  public setServerUrlOverride(url: string): void {
+    const clean = url.trim().replace(/\/+$/, '');
+    try {
+      if (clean) {
+        localStorage.setItem(SERVER_OVERRIDE_KEY, clean);
+      } else {
+        localStorage.removeItem(SERVER_OVERRIDE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
+  }
+
+  public hasExplicitServerConfig(): boolean {
+    if (this.getServerUrl()) return true;
+    if (typeof window === 'undefined') return true;
+    const host = window.location.hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.');
   }
 
   public connect(): Socket {

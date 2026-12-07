@@ -338,6 +338,12 @@ export const ControllerApp: React.FC<ControllerAppProps> = ({
     // Try requesting motion permission right on user tap (iOS Safari requirement)
     await requestMotionPermission();
 
+    if (!socketClient.hasExplicitServerConfig()) {
+      setJoining(false);
+      setError('No multiplayer server is configured (VITE_SERVER_URL is not set on Vercel).');
+      return;
+    }
+
     const socket = socketClient.connect();
     const saved = socketClient.loadSession(cleanCode);
     let settled = false;
@@ -346,7 +352,7 @@ export const ControllerApp: React.FC<ControllerAppProps> = ({
       settled = true;
       setJoining(false);
       setError('Cannot reach room server. Check your connection or VITE_SERVER_URL.');
-    }, 5000);
+    }, 25000);
 
     socket.emit(
       SOCKET_EVENTS.ROOM_JOIN,

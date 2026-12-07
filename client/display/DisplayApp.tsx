@@ -47,6 +47,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
 
   const [room, setRoom] = useState<Room | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [sync, setSync] = useState<ClockSyncState>({ pingMs: 0, clockOffsetMs: 0 });
 
@@ -128,7 +129,12 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
   const joinUrl = useMemo(() => {
     if (!room) return '';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return `${origin}/j/${room.code}`;
+    const base = `${origin}/j/${room.code}`;
+    const customServer = socketClient.getServerUrl();
+    if (customServer && !import.meta.env.VITE_SERVER_URL) {
+      return `${base}?server=${encodeURIComponent(customServer)}`;
+    }
+    return base;
   }, [room]);
 
   const chooseMode = (nextMode: Mode) => {
@@ -150,15 +156,24 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
 
   const createNetworkRoom = (roomMode: Mode, gameId: GameId, diff = difficulty) => {
     setRoomError(null);
+    if (!socketClient.hasExplicitServerConfig()) {
+      setRoomError(
+        'No multiplayer server is configured for this Vercel site yet. Deploy the Socket.IO server (e.g. on Render using render.yaml) and set VITE_SERVER_URL in Vercel—or paste the server URL in Settings.'
+      );
+      return;
+    }
+
+    setCreatingRoom(true);
     const socket = socketClient.connect();
     let settled = false;
     const timeoutId = setTimeout(() => {
       if (settled) return;
       settled = true;
+      setCreatingRoom(false);
       setRoomError(
-        'Cannot reach multiplayer server. Set VITE_SERVER_URL to your Socket.IO server URL, or play Solo with Keyboard & touch.'
+        'Cannot reach multiplayer server. Verify your Socket.IO server is running and VITE_SERVER_URL (or Settings → Server URL) is correct.'
       );
-    }, 5000);
+    }, 25000);
 
     socket.emit(
       SOCKET_EVENTS.ROOM_CREATE,
@@ -173,6 +188,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeoutId);
+        setCreatingRoom(false);
         if (!res.ok || !res.room) {
           setRoomError(res.error || 'Could not create room.');
           return;
@@ -654,7 +670,25 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
             })}
           </div>
 
-          {roomError && <div style={{ color: 'var(--red)', fontWeight: 600 }}>{roomError}</div>}
+          {creatingRoom && (
+            <div style={{ color: 'var(--cyan)', fontWeight: 600 }}>
+              Connecting to multiplayer server...
+            </div>
+          )}
+
+          {roomError && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, maxWidth: 560, textAlign: 'center' }}>
+              <div style={{ color: 'var(--red)', fontWeight: 600 }}>{roomError}</div>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button className="btn btn-cyan" onClick={() => setShowSettings(true)}>
+                  Set Server URL
+                </button>
+                <button className="btn" onClick={() => chooseMode('solo')}>
+                  Play Solo Offline
+                </button>
+              </div>
+            </div>
+          )}
 
           <button className="btn" onClick={() => setScreen('home')}>
             ← Back to Modes
@@ -715,10 +749,20 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
             ) : (
               <button
                 className="btn btn-primary btn-lg"
+                disabled={creatingRoom}
                 onClick={() => createNetworkRoom('solo', selectedGame, difficulty)}
               >
-                Create Pairing QR
+                {creatingRoom ? 'Connecting to Server...' : 'Create Pairing QR'}
               </button>
+            )}
+
+            {roomError && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ color: 'var(--red)', fontWeight: 600, fontSize: '0.92rem' }}>{roomError}</div>
+                <button className="btn btn-cyan" onClick={() => setShowSettings(true)}>
+                  Set Server URL
+                </button>
+              </div>
             )}
 
             <button className="btn" onClick={() => setScreen('game-picker')}>
@@ -890,6 +934,13 @@ const SettingsModal: React.FC<{
   onChange: (patch: Partial<AppSettings>) => void;
   onClose: () => void;
 }> = ({ settings, onChange, onClose }) => {
+  const [serverUrlInput, setServerUrlInput] = useState(() => socketClient.getServerUrl() || '');
+
+  const handleSaveClose = () => {
+    socketClient.setServerUrlOverride(serverUrlInput);
+    onClose();
+  };
+
   return (
     <div
       style={{
@@ -945,6 +996,17 @@ const SettingsModal: React.FC<{
             </div>
           </div>
 
+          <div>
+            <div style={{ marginBottom: 6 }}>Multiplayer Server URL (for Vercel + Render)</div>
+            <input
+              className="input-field"
+              value={serverUrlInput}
+              onChange={(e) => setServerUrlInput(e.target.value)}
+              placeholder="https://lumen-play-server.onrender.com"
+              style={{ fontSize: '0.92rem' }}
+            />
+          </div>
+
           <div
             style={{
               padding: 12,
@@ -961,7 +1023,7 @@ const SettingsModal: React.FC<{
             are persisted.
           </div>
 
-          <button className="btn btn-primary" onClick={onClose}>Done</button>
+          <button className="btn btn-primary" onClick={handleSaveClose}>Done</button>
         </div>
       </div>
     </div>
