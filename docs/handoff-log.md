@@ -1,0 +1,5 @@
+# Lumen Play — Handoff Log
+
+| Date | Phase | Done | Decisions | Open issues | Next step |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-06 | Phases 0–8 (v1 implementation) | Implemented shared types/constants/LumenGame interface; Node+Socket.IO RoomManager with 4-char codes (skipping 0/O/1/I), 30s rejoin, 10m idle cleanup, clock sync, rate limits; Three.js+UnrealBloomPass 60Hz display shell; Table Tennis, Air Hockey, and cannon-es Bowling with 3-difficulty bots; Phone controller with calibration, 30Hz volatile motion, reliable swings, touch/keyboard fallback, Wake Lock; Unit, integration, and replay test suites. | Procedural Web Audio synth replaces external audio assets for instant zero-KB loading; Bowling physics scales cm to SI meters internally inside cannon-es for accurate inertia and sleeping. | Real-device physical iOS Safari / Android Chrome / smart-TV playtesting and public HTTPS domain/trademark check remain manual pre-launch steps. | Run on HTTPS staging domain (Render/Fly.io) and execute real-device playtest matrix. |

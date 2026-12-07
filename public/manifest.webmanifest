@@ -1,0 +1,17 @@
+{
+  "name": "Lumen Play",
+  "short_name": "Lumen Play",
+  "description": "Free browser arcade with Table Tennis, Air Hockey, and Bowling controlled by your phone.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060812",
+  "theme_color": "#060812",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
