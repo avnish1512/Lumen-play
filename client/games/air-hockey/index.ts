@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { AIR_HOCKEY } from '../../../shared/constants.js';
-import type { GameCallbacks, LumenGame } from '../../../shared/gameInterface.js';
+import type {
+  GameCallbacks,
+  GameVisualSnapshot,
+  LumenGame,
+} from '../../../shared/gameInterface.js';
 import type {
   Difficulty,
   GameId,
@@ -44,6 +48,12 @@ export class AirHockeyGame implements LumenGame {
   private farTarget = { x: 0, z: -75 };
   private strikeBoost: Record<PlayerSide, number> = { near: 0, far: 0 };
   private goalPause = 0;
+  private lastSwingInfo: Record<PlayerSide, { t: number; yaw: number }> = {
+    near: { t: 0, yaw: 0 },
+    far: { t: 0, yaw: 0 },
+  };
+  private lastScorer: PlayerSide | null = null;
+  private lastScoreSeq = 0;
 
   // Three.js meshes
   private rootGroup: THREE.Group | null = null;
@@ -145,6 +155,7 @@ export class AirHockeyGame implements LumenGame {
 
   private triggerStrike(side: PlayerSide, boost: number): void {
     this.strikeBoost[side] = boost;
+    this.lastSwingInfo[side] = { t: Date.now(), yaw: 12 };
     const mallet = side === 'near' ? this.nearMallet : this.farMallet;
     const target = side === 'near' ? this.nearTarget : this.farTarget;
     const dirZ = side === 'near' ? -1 : 1;
@@ -227,6 +238,8 @@ export class AirHockeyGame implements LumenGame {
     if (this.trailPoints.length > 18) this.trailPoints.shift();
 
     if (res.goalScoredBy) {
+      this.lastScorer = res.goalScoredBy;
+      this.lastScoreSeq += 1;
       const idx = res.goalScoredBy === 'near' ? 0 : 1;
       this.scores[idx] += 1;
       const scorerName = this.getSideName(res.goalScoredBy);
@@ -264,6 +277,36 @@ export class AirHockeyGame implements LumenGame {
 
   public isOver(): boolean {
     return this.winner !== null;
+  }
+
+  public getVisualSnapshot(): GameVisualSnapshot {
+    return {
+      players: [
+        {
+          seat: 0,
+          side: 'near',
+          x: this.nearMallet.x,
+          z: AIR_HOCKEY.TABLE_LENGTH / 2 + 32,
+          faceTiltDeg: 0,
+          lastSwingTime: this.lastSwingInfo.near.t,
+          lastSwingYaw: this.lastSwingInfo.near.yaw,
+          isWaiting: this.goalPause > 0,
+        },
+        {
+          seat: 1,
+          side: 'far',
+          x: this.farMallet.x,
+          z: -AIR_HOCKEY.TABLE_LENGTH / 2 - 32,
+          faceTiltDeg: 0,
+          lastSwingTime: this.lastSwingInfo.far.t,
+          lastSwingYaw: this.lastSwingInfo.far.yaw,
+          isWaiting: this.goalPause > 0,
+        },
+      ],
+      lastScorer: this.lastScorer,
+      lastScoreSeq: this.lastScoreSeq,
+      rallyState: this.statusText,
+    };
   }
 
   public render(scene: THREE.Scene): void {
@@ -308,6 +351,7 @@ export class AirHockeyGame implements LumenGame {
     });
     const surface = new THREE.Mesh(surfaceGeo, surfaceMat);
     surface.position.set(0, -2, 0);
+    surface.receiveShadow = true;
     group.add(surface);
 
     // Center line & circle
@@ -360,6 +404,7 @@ export class AirHockeyGame implements LumenGame {
         emissiveIntensity: 1.4,
       })
     );
+    this.puckMesh.castShadow = true;
     group.add(this.puckMesh);
 
     // Mallets

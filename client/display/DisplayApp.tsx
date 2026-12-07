@@ -53,6 +53,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
 
   const [activeGame, setActiveGame] = useState<LumenGame | null>(null);
   const [score, setScore] = useState<Score | null>(null);
+  const [manualPaused, setManualPaused] = useState(false);
   const [callout, setCallout] = useState<{ id: number; text: string } | null>(null);
   const activeGameRef = useRef<LumenGame | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -224,6 +225,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
     game.init(targetRoom, callbacks);
     activeGameRef.current = game;
     setActiveGame(game);
+    setManualPaused(false);
     setScore(game.getScore());
     setScreen('playing');
 
@@ -297,6 +299,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
   // Active Match Screen
   if (screen === 'playing' && activeGame && room) {
     const isPausedByDisconnect = room.status === 'paused';
+    const isPaused = isPausedByDisconnect || manualPaused;
     const isOnline = room.mode === 'online';
     const allowLocal = room.mode === 'solo' || room.mode === 'online';
     const isEnded = activeGame.isOver() || room.status === 'ended';
@@ -306,59 +309,36 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
         <GameCanvas
           game={activeGame}
           gameId={room.game}
-          paused={isPausedByDisconnect}
+          room={room}
+          score={score}
+          paused={isPaused}
           allowLocalInput={allowLocal && soloController !== 'phone'}
+          bloomEnabled={settings.bloomEnabled}
+          showScenery={settings.arenaScenery}
+          onTogglePause={() => setManualPaused((p) => !p)}
         />
 
-        {/* Top-left quick exit */}
-        <div className="top-bar">
+        {/* Top-left quick exit + Online ping */}
+        <div
+          style={{
+            position: 'fixed',
+            top: 14,
+            left: 18,
+            zIndex: 20,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
           <button className="btn" onClick={goHome} style={{ padding: '8px 14px', fontSize: '0.9rem' }}>
             ← Home
           </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {isOnline && (
-              <span className={`pill ${sync.pingMs > PING_WARNING_MS ? 'pill-warn' : 'pill-good'}`}>
-                Ping: {sync.pingMs} ms {sync.pingMs > PING_WARNING_MS ? '· High latency' : ''}
-              </span>
-            )}
-            <button
-              className="btn"
-              onClick={() => setShowSettings(true)}
-              style={{ padding: '8px 14px', fontSize: '0.9rem' }}
-            >
-              Settings
-            </button>
-          </div>
+          {isOnline && (
+            <span className={`pill ${sync.pingMs > PING_WARNING_MS ? 'pill-warn' : 'pill-good'}`}>
+              Ping: {sync.pingMs} ms {sync.pingMs > PING_WARNING_MS ? '· High latency' : ''}
+            </span>
+          )}
         </div>
-
-        {/* Scoreboard HUD */}
-        {score && room.game !== 'bowling' && (
-          <div className="glass-panel neon-edge-cyan hud-scoreboard panel-enter">
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '0.78rem', color: 'var(--cyan)', fontWeight: 700 }}>
-                {room.players.find((p) => p.side === 'near')?.name ?? 'Player 1'}
-                {score.server === 'near' ? ' ●' : ''}
-              </div>
-              <div key={`p0-${score.points[0]}`} className="hud-score-num score-pop" style={{ color: 'var(--cyan)' }}>
-                {score.points[0] ?? 0}
-              </div>
-            </div>
-            <div style={{ color: 'var(--muted)', fontWeight: 700 }}>
-              {score.deuce ? 'DEUCE' : 'VS'}
-            </div>
-            <div style={{ textAlign: 'left' }}>
-              <div style={{ fontSize: '0.78rem', color: 'var(--magenta)', fontWeight: 700 }}>
-                {score.server === 'far' ? '● ' : ''}
-                {room.players.find((p) => p.side === 'far')?.name ??
-                  (room.mode === 'solo' ? `Bot (${difficulty})` : 'Player 2')}
-              </div>
-              <div key={`p1-${score.points[1]}`} className="hud-score-num score-pop" style={{ color: 'var(--magenta)' }}>
-                {score.points[1] ?? 0}
-              </div>
-            </div>
-          </div>
-        )}
 
         {callout && !isEnded && (
           <div key={callout.id} className="hud-callout">
@@ -372,7 +352,7 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
             className="glass-panel neon-edge-cyan"
             style={{
               position: 'fixed',
-              top: 66,
+              top: 72,
               left: '50%',
               transform: 'translateX(-50%)',
               zIndex: 15,
@@ -421,18 +401,8 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
           </div>
         )}
 
-        {/* Status footer */}
-        {score?.statusText && (
-          <div className="glass-panel hud-footer">
-            {score.statusText}
-            {allowLocal && soloController === 'local'
-              ? ' · Move mouse / WASD · Click or Space to hit'
-              : ''}
-          </div>
-        )}
-
         {/* Pause / Host disconnect overlay */}
-        {isPausedByDisconnect && (
+        {isPaused && !isEnded && (
           <div
             style={{
               position: 'fixed',
@@ -441,11 +411,32 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
               display: 'grid',
               placeItems: 'center',
               zIndex: 30,
+              padding: 20,
             }}
           >
-            <div className="glass-panel neon-edge-magenta" style={{ padding: 28, textAlign: 'center', maxWidth: 420 }}>
+            <div className="glass-panel neon-edge-magenta" style={{ padding: 28, textAlign: 'center', width: 'min(92vw, 420px)' }}>
               <h2 className="display-font" style={{ marginTop: 0 }}>Match Paused</h2>
-              <p style={{ color: 'var(--muted)' }}>{room.pauseReason}</p>
+              <p style={{ color: 'var(--muted)' }}>
+                {isPausedByDisconnect
+                  ? room.pauseReason
+                  : 'Game paused. Adjust settings or resume when ready.'}
+              </p>
+              {!isPausedByDisconnect && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 18 }}>
+                  <button className="btn btn-primary btn-lg" onClick={() => setManualPaused(false)}>
+                    Resume
+                  </button>
+                  <button className="btn" onClick={() => setShowSettings(true)}>
+                    Settings
+                  </button>
+                  <button className="btn" onClick={() => { setManualPaused(false); handleRematch(); }}>
+                    Restart Match
+                  </button>
+                  <button className="btn" onClick={goHome}>
+                    Exit to Home
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -969,6 +960,26 @@ const SettingsModal: React.FC<{
               type="checkbox"
               checked={settings.vibrationEnabled}
               onChange={(e) => onChange({ vibrationEnabled: e.target.checked })}
+              style={{ width: 20, height: 20 }}
+            />
+          </label>
+
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Bloom Glow (disable on low-power TVs)</span>
+            <input
+              type="checkbox"
+              checked={settings.bloomEnabled}
+              onChange={(e) => onChange({ bloomEnabled: e.target.checked })}
+              style={{ width: 20, height: 20 }}
+            />
+          </label>
+
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Arena Trees &amp; Flags</span>
+            <input
+              type="checkbox"
+              checked={settings.arenaScenery}
+              onChange={(e) => onChange({ arenaScenery: e.target.checked })}
               style={{ width: 20, height: 20 }}
             />
           </label>

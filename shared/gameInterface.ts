@@ -5,11 +5,30 @@ import type {
   Mode,
   MotionFrame,
   Player,
+  PlayerSide,
   Room,
   Score,
   Swing,
   Touch,
 } from './types.js';
+
+export interface PlayerVisualState {
+  seat: number;
+  side: PlayerSide;
+  x: number;
+  z: number;
+  faceTiltDeg: number;
+  lastSwingTime: number;
+  lastSwingYaw: number;
+  isWaiting?: boolean;
+}
+
+export interface GameVisualSnapshot {
+  players: PlayerVisualState[];
+  lastScorer: PlayerSide | null;
+  lastScoreSeq: number;
+  rallyState: string;
+}
 
 export type GameAudioEvent =
   | { type: 'hit'; intensity?: number }
@@ -46,4 +65,5 @@ export interface LumenGame {
   // Optional local desktop input (mouse/keyboard) for solo & online host play
   onLocalPointer?(nx: number, ny: number, pressed?: boolean): void;
   onLocalAction?(action: Touch['action']): void;
+  getVisualSnapshot?(): GameVisualSnapshot;
 }

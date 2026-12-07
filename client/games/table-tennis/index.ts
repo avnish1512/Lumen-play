@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { INTERPOLATION_DELAY_MS, MOTION, TABLE_TENNIS } from '../../../shared/constants.js';
-import type { GameCallbacks, LumenGame } from '../../../shared/gameInterface.js';
+import type {
+  GameCallbacks,
+  GameVisualSnapshot,
+  LumenGame,
+} from '../../../shared/gameInterface.js';
 import type {
   Difficulty,
   GameId,
@@ -63,6 +67,12 @@ export class TableTennisGame implements LumenGame {
   private roundPauseTimer = 0;
   private botServeDelay = 0.85;
   private statusText = 'Hold still & flick to serve';
+  private lastSwingInfo: Record<PlayerSide, { t: number; yaw: number }> = {
+    near: { t: 0, yaw: 0 },
+    far: { t: 0, yaw: 0 },
+  };
+  private lastScorer: PlayerSide | null = null;
+  private lastScoreSeq = 0;
 
   // Three.js scene objects (lazily created on first render)
   private rootGroup: THREE.Group | null = null;
@@ -149,6 +159,8 @@ export class TableTennisGame implements LumenGame {
   public onSwing(player: Player, swing: Swing): void {
     if (this.isOver() || this.roundPauseTimer > 0) return;
     const side = this.resolvePlayerSide(player);
+    this.lastSwingInfo[side] = { t: Date.now(), yaw: swing.yaw };
+    this.paddleTilt[side].face = swing.face;
 
     // Handle serve flick
     if (!this.ball.active && this.ball.isServe && this.scoreState.server === side) {
@@ -199,11 +211,14 @@ export class TableTennisGame implements LumenGame {
 
     if (!this.ball.active && this.ball.isServe && this.scoreState.server === side) {
       const paddle = side === 'near' ? this.paddleNear : this.paddleFar;
+      this.lastSwingInfo[side] = { t: Date.now(), yaw: touch.action === 'backhand' ? -15 : 15 };
       this.launchServe(side, paddle.x * 0.45);
       return;
     }
 
     if (!this.ball.active) return;
+
+    this.lastSwingInfo[side] = { t: Date.now(), yaw: touch.action === 'backhand' ? -15 : 15 };
 
     const paddle = side === 'near' ? this.paddleNear : this.paddleFar;
     const onPlayerHalf = side === 'near' ? this.ball.pos.z > 5 : this.ball.pos.z < -5;
@@ -313,6 +328,7 @@ export class TableTennisGame implements LumenGame {
       this.paddleFar.x = botRes.x;
       this.paddleFar.y = botRes.y;
       if (botRes.swingVel) {
+        this.lastSwingInfo.far = { t: Date.now(), yaw: botRes.swingVel.x >= 0 ? 14 : -14 };
         this.applyHit('far', botRes.swingVel);
       }
     }
@@ -329,6 +345,8 @@ export class TableTennisGame implements LumenGame {
     }
 
     if (outcome.pointWinner) {
+      this.lastScorer = outcome.pointWinner;
+      this.lastScoreSeq += 1;
       this.scoreState = awardTableTennisPoint(this.scoreState, outcome.pointWinner);
       const winnerName = this.getSideName(outcome.pointWinner);
       this.statusText = `${winnerName} scores! (${outcome.reason ?? 'Point'})`;
@@ -363,6 +381,36 @@ export class TableTennisGame implements LumenGame {
 
   public isOver(): boolean {
     return this.scoreState.winner !== null;
+  }
+
+  public getVisualSnapshot(): GameVisualSnapshot {
+    return {
+      players: [
+        {
+          seat: 0,
+          side: 'near',
+          x: this.paddleNear.x,
+          z: TABLE_TENNIS.TABLE_LENGTH / 2 + 40,
+          faceTiltDeg: this.paddleTilt.near.face,
+          lastSwingTime: this.lastSwingInfo.near.t,
+          lastSwingYaw: this.lastSwingInfo.near.yaw,
+          isWaiting: !this.ball.active && this.scoreState.server !== 'near',
+        },
+        {
+          seat: 1,
+          side: 'far',
+          x: this.paddleFar.x,
+          z: -TABLE_TENNIS.TABLE_LENGTH / 2 - 40,
+          faceTiltDeg: this.paddleTilt.far.face,
+          lastSwingTime: this.lastSwingInfo.far.t,
+          lastSwingYaw: this.lastSwingInfo.far.yaw,
+          isWaiting: !this.ball.active && this.scoreState.server !== 'far',
+        },
+      ],
+      lastScorer: this.lastScorer,
+      lastScoreSeq: this.lastScoreSeq,
+      rallyState: this.statusText,
+    };
   }
 
   private spawnHitSparks(pos: Vec3): void {
@@ -424,6 +472,7 @@ export class TableTennisGame implements LumenGame {
     });
     const tableMesh = new THREE.Mesh(tableGeo, tableMat);
     tableMesh.position.set(0, TABLE_TENNIS.TABLE_HEIGHT - 2, 0);
+    tableMesh.receiveShadow = true;
     group.add(tableMesh);
 
     // Neon table edge outline & centerline
@@ -472,6 +521,7 @@ export class TableTennisGame implements LumenGame {
       roughness: 0.15,
     });
     this.ballMesh = new THREE.Mesh(ballGeo, ballMat);
+    this.ballMesh.castShadow = true;
     group.add(this.ballMesh);
 
     // Ball light trail

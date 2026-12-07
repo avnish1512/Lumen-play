@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { BOWLING } from '../../../shared/constants.js';
-import type { GameCallbacks, LumenGame } from '../../../shared/gameInterface.js';
+import type {
+  GameCallbacks,
+  GameVisualSnapshot,
+  LumenGame,
+  PlayerVisualState,
+} from '../../../shared/gameInterface.js';
 import type {
   Difficulty,
   GameId,
@@ -48,6 +53,9 @@ export class BowlingGame implements LumenGame {
   private settleElapsed = 0;
   private botThinkTimer = 1.0;
   private statusText = 'Hold still, then flick to bowl!';
+  private lastThrowInfo: Record<number, { t: number; yaw: number }> = {};
+  private lastScorer: 'near' | 'far' | null = null;
+  private lastScoreSeq = 0;
 
   // Three.js objects
   private rootGroup: THREE.Group | null = null;
@@ -175,6 +183,8 @@ export class BowlingGame implements LumenGame {
   }
 
   private throwBall(xCm: number, speedCm: number, aimAngleDeg: number, spin: number): void {
+    const activeSeat = this.getCurrentCard().seat;
+    this.lastThrowInfo[activeSeat] = { t: Date.now(), yaw: aimAngleDeg };
     this.activeCurve = spin;
     this.rollElapsed = 0;
     this.settleElapsed = 0;
@@ -230,6 +240,8 @@ export class BowlingGame implements LumenGame {
     current.rolls.push(knocked);
 
     if (knocked === 10 && prevCalc.rollInFrame === 1) {
+      this.lastScorer = 'near';
+      this.lastScoreSeq += 1;
       this.callbacks?.onAudio?.({ type: 'strike' });
       this.callbacks?.onVibrate?.([45, 40, 65]);
       this.statusText = `${current.name}: STRIKE!`;
@@ -323,6 +335,29 @@ export class BowlingGame implements LumenGame {
     return this.phase === 'ended';
   }
 
+  public getVisualSnapshot(): GameVisualSnapshot {
+    const players: PlayerVisualState[] = this.cards.map((card, idx) => {
+      const isTurn = idx === this.turnIndex;
+      const throwInfo = this.lastThrowInfo[card.seat];
+      return {
+        seat: card.seat,
+        side: 'near',
+        x: isTurn ? this.aimX : (idx - (this.cards.length - 1) / 2) * 52,
+        z: isTurn ? 140 : 195,
+        faceTiltDeg: isTurn ? this.aimAngleDeg : 0,
+        lastSwingTime: throwInfo?.t ?? 0,
+        lastSwingYaw: throwInfo?.yaw ?? 0,
+        isWaiting: !isTurn,
+      };
+    });
+    return {
+      players,
+      lastScorer: this.lastScorer,
+      lastScoreSeq: this.lastScoreSeq,
+      rallyState: this.statusText,
+    };
+  }
+
   public render(scene: THREE.Scene): void {
     if (!this.rootGroup) {
       this.buildScene(scene);
@@ -375,6 +410,7 @@ export class BowlingGame implements LumenGame {
     });
     const lane = new THREE.Mesh(laneGeo, laneMat);
     lane.position.set(0, -2, -BOWLING.LANE_LENGTH / 2 + 40);
+    lane.receiveShadow = true;
     group.add(lane);
 
     // Neon gutters
@@ -407,6 +443,7 @@ export class BowlingGame implements LumenGame {
         roughness: 0.15,
       })
     );
+    this.ballMesh.castShadow = true;
     group.add(this.ballMesh);
 
     // Aim guide line

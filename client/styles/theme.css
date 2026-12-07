@@ -692,3 +692,147 @@ body {
   }
 }
 
+/* === Broadcast DOM HUD (crisp on TVs) === */
+.arena-hud-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.arena-scoreboard {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border-cyan);
+  pointer-events: auto;
+}
+
+.arena-sb-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.arena-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--cyan);
+  background: rgba(6, 10, 24, 0.9);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.arena-sb-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arena-sb-points {
+  font-size: 1.45rem;
+  font-weight: 900;
+  min-width: 68px;
+  text-align: center;
+  color: #ffffff;
+}
+
+.arena-serve-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.arena-serve-dot.active {
+  background: #22f59e;
+  box-shadow: 0 0 10px #22f59e;
+}
+
+.arena-pause-btn {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 1.05rem;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1px solid var(--border-subtle);
+}
+
+.arena-pause-btn:hover {
+  border-color: var(--cyan);
+}
+
+.arena-rally-wrap {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.arena-rally-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: var(--cyan);
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  white-space: nowrap;
+}
+
+.arena-rally-pill.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.arena-chevron-btn {
+  width: 40px;
+  height: 26px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 640px) {
+  .arena-sb-name {
+    display: none;
+  }
+  .arena-scoreboard {
+    gap: 10px;
+    padding: 6px 14px;
+  }
+}
+
+
