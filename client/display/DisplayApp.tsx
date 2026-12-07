@@ -151,6 +151,15 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
   const createNetworkRoom = (roomMode: Mode, gameId: GameId, diff = difficulty) => {
     setRoomError(null);
     const socket = socketClient.connect();
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setRoomError(
+        'Cannot reach multiplayer server. Set VITE_SERVER_URL to your Socket.IO server URL, or play Solo with Keyboard & touch.'
+      );
+    }, 5000);
+
     socket.emit(
       SOCKET_EVENTS.ROOM_CREATE,
       {
@@ -161,6 +170,9 @@ export const DisplayApp: React.FC<DisplayAppProps> = ({ onOpenJoin }) => {
         hostPlays: roomMode === 'online',
       },
       (res: RoomCreateAck) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
         if (!res.ok || !res.room) {
           setRoomError(res.error || 'Could not create room.');
           return;

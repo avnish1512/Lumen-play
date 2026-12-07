@@ -14,6 +14,11 @@ class SocketClientManager {
   private syncState: ClockSyncState = { pingMs: 0, clockOffsetMs: 0 };
   private syncListeners = new Set<(state: ClockSyncState) => void>();
 
+  public getServerUrl(): string | undefined {
+    const raw = import.meta.env.VITE_SERVER_URL?.trim();
+    return raw ? raw.replace(/\/+$/, '') : undefined;
+  }
+
   public connect(): Socket {
     if (this.socket) {
       if (!this.socket.connected) {
@@ -22,7 +27,8 @@ class SocketClientManager {
       return this.socket;
     }
 
-    this.socket = io({
+    const serverUrl = this.getServerUrl();
+    this.socket = io(serverUrl, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionDelay: 500,

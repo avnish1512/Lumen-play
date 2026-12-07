@@ -340,6 +340,14 @@ export const ControllerApp: React.FC<ControllerAppProps> = ({
 
     const socket = socketClient.connect();
     const saved = socketClient.loadSession(cleanCode);
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      setJoining(false);
+      setError('Cannot reach room server. Check your connection or VITE_SERVER_URL.');
+    }, 5000);
+
     socket.emit(
       SOCKET_EVENTS.ROOM_JOIN,
       {
@@ -348,6 +356,9 @@ export const ControllerApp: React.FC<ControllerAppProps> = ({
         name: cleanName,
       },
       (res: RoomJoinAck) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
         setJoining(false);
         if (!res.ok || !res.room || !res.token) {
           setError(res.error || 'Could not join room.');

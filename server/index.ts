@@ -18,9 +18,15 @@ export interface AppServerHandle {
 export function createAppServer(options?: { serveStatic?: boolean }): AppServerHandle {
   const app = express();
   const httpServer = http.createServer(app);
+  const rawOrigins = process.env.CORS_ORIGIN?.trim();
+  const corsOrigin =
+    !rawOrigins || rawOrigins === '*'
+      ? '*'
+      : rawOrigins.split(',').map((o) => o.trim()).filter(Boolean);
+
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: corsOrigin,
       methods: ['GET', 'POST'],
     },
     pingInterval: 10000,
@@ -55,6 +61,14 @@ export function createAppServer(options?: { serveStatic?: boolean }): AppServerH
     app.use(express.static(distDir));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
+    });
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({
+        name: 'lumen-play-server',
+        ok: true,
+        rooms: roomManager.getRoomCount(),
+      });
     });
   }
 
